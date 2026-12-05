@@ -31,6 +31,7 @@ function mongoSanitizeMiddleware(req, _res, next) {
 
 const { getJobs, createJob, updateJob, deleteJob } = require('./controllers/jobController');
 const { getCompanies } = require('./controllers/companyController');
+const { getSourceHealth } = require('./controllers/healthController');
 const { signup, login, setupProfile, updateProfile, migratePasswords } = require('./controllers/authController');
 const { getStudents } = require('./controllers/adminController');
 const { ingestJobs, markJobsStale, getSources } = require('./controllers/n8nController');
@@ -115,8 +116,9 @@ app.post('/api/jobs', requireAuth, requireAdmin, createJob);    // Admin only
 app.put('/api/jobs/:id', requireAuth, requireAdmin, updateJob); // Admin only
 app.delete('/api/jobs/:id', requireAuth, requireAdmin, deleteJob); // Admin only
 
-// ── Routes: Company (public reads) ───────────────────────────────────────
+// ── Routes: Company & Source Health (public reads) ────────────────────────
 app.get('/api/companies', getCompanies);
+app.get('/api/source-health', getSourceHealth);
 
 // ── Routes: Admin (JWT + admin role required) ────────────────────────────
 app.get('/api/admin/students', requireAuth, requireAdmin, getStudents);

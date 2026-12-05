@@ -40,6 +40,12 @@ export async function fetchStats() {
   return res.json();
 }
 
+export async function fetchSourceHealth() {
+  const res = await fetch(`${API_BASE_URL}/source-health`);
+  if (!res.ok) throw new Error('Failed to fetch source health');
+  return res.json();
+}
+
 // ── Protected API calls (require admin JWT) ────────────────────────────────
 
 export async function createJobApi(jobData) {

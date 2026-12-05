@@ -5,8 +5,7 @@ import {
   Loader2, Check, X, AlertCircle, Sparkles, Building
 } from 'lucide-react'
 import { Badge, Panel, MatchBar } from '../components/ui'
-
-const API_BASE_URL = 'http://localhost:5000/api'
+import { fetchJobs, createJobApi, updateJobApi, deleteJobApi, fetchStudents } from '../utils/api'
 
 export function AdminDashboardPage({ currentTab }) {
   // Students state
@@ -52,13 +51,8 @@ export function AdminDashboardPage({ currentTab }) {
   const fetchStudentsData = async () => {
     setStudentsLoading(true)
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/students`)
-      if (res.ok) {
-        const data = await res.json()
-        setStudents(data)
-      } else {
-        throw new Error('Failed to fetch students from DB')
-      }
+      const data = await fetchStudents()
+      setStudents(Array.isArray(data) ? data : [])
     } catch (err) {
       console.warn('Backend students fetch failed, loading fallback data:', err)
       // Fallback local mock data
@@ -113,22 +107,19 @@ export function AdminDashboardPage({ currentTab }) {
   const fetchJobsData = async () => {
     setJobsLoading(true)
     try {
-      const queryParams = new URLSearchParams()
-      if (jobFilters.query) queryParams.append('query', jobFilters.query)
-      if (jobFilters.domain !== 'all') queryParams.append('domain', jobFilters.domain)
-      if (jobFilters.place) queryParams.append('place', jobFilters.place)
-      if (jobFilters.type !== 'all') queryParams.append('type', jobFilters.type)
-      if (jobFilters.experience !== 'all') queryParams.append('experience', jobFilters.experience)
-      if (jobFilters.salary !== 'all') queryParams.append('salary', jobFilters.salary)
-      queryParams.append('sort', jobFilters.sort)
-
-      const res = await fetch(`${API_BASE_URL}/jobs?${queryParams.toString()}`)
-      if (res.ok) {
-        const data = await res.json()
-        setJobs(data)
-      } else {
-        throw new Error('Failed to fetch jobs from DB')
+      const params = {
+        query: jobFilters.query || undefined,
+        domain: jobFilters.domain !== 'all' ? jobFilters.domain : undefined,
+        place: jobFilters.place || undefined,
+        type: jobFilters.type !== 'all' ? jobFilters.type : undefined,
+        experience: jobFilters.experience !== 'all' ? jobFilters.experience : undefined,
+        salary: jobFilters.salary !== 'all' ? jobFilters.salary : undefined,
+        sort: jobFilters.sort
       }
+
+      const data = await fetchJobs(params)
+      const jobList = Array.isArray(data) ? data : (data?.jobs || [])
+      setJobs(jobList)
     } catch (err) {
       console.warn('Backend jobs fetch failed, loading fallback data:', err)
       // Fallback local mock jobs
@@ -267,35 +258,21 @@ export function AdminDashboardPage({ currentTab }) {
     }
 
     try {
-      let res
       if (editingJob) {
         // Edit Operation
-        res = await fetch(`${API_BASE_URL}/jobs/${editingJob._id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        })
+        await updateJobApi(editingJob._id, payload)
       } else {
         // Add Operation
-        res = await fetch(`${API_BASE_URL}/jobs`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        })
+        await createJobApi(payload)
       }
 
-      if (res.ok) {
-        setShowJobModal(false)
-        fetchJobsData() // Refresh jobs list
-      } else {
-        const errData = await res.json()
-        throw new Error(errData.error || 'Request failed')
-      }
+      setShowJobModal(false)
+      fetchJobsData() // Refresh jobs list from DB
     } catch (err) {
       console.warn('Backend CRUD failed, falling back to local memory simulation:', err)
       // Fallback logic inside state
       if (editingJob) {
-        setJobs(jobs.map(j => j._id === editingJob._id ? { ...j, ...payload } : j))
+        setJobs(prev => (Array.isArray(prev) ? prev.map(j => j._id === editingJob._id ? { ...j, ...payload } : j) : []))
       } else {
         const newMockJob = {
           _id: 'mock-' + Math.random().toString(36).substr(2, 9),
@@ -303,7 +280,7 @@ export function AdminDashboardPage({ currentTab }) {
           posted: 'Just now',
           isRecent: true
         }
-        setJobs([newMockJob, ...jobs])
+        setJobs(prev => (Array.isArray(prev) ? [newMockJob, ...prev] : [newMockJob]))
       }
       setShowJobModal(false)
     } finally {
@@ -315,18 +292,12 @@ export function AdminDashboardPage({ currentTab }) {
     if (!confirm('Are you sure you want to delete this job posting?')) return
 
     try {
-      const res = await fetch(`${API_BASE_URL}/jobs/${id}`, {
-        method: 'DELETE'
-      })
-      if (res.ok) {
-        setJobs(jobs.filter(j => j._id !== id))
-      } else {
-        throw new Error('Delete request failed on DB')
-      }
+      await deleteJobApi(id)
+      setJobs(prev => (Array.isArray(prev) ? prev.filter(j => j._id !== id) : []))
     } catch (err) {
       console.warn('Backend DELETE failed, executing local state filter:', err)
       // Fallback
-      setJobs(jobs.filter(j => j._id !== id))
+      setJobs(prev => (Array.isArray(prev) ? prev.filter(j => j._id !== id) : []))
     }
   }
 
@@ -589,19 +560,19 @@ export function AdminDashboardPage({ currentTab }) {
             <Loader2 className="animate-spin text-primary" size={32} />
             <span>Fetching job listings...</span>
           </div>
-        ) : jobs.length === 0 ? (
+        ) : (!Array.isArray(jobs) || jobs.length === 0) ? (
           <div className="p-12 text-center text-textmuted border border-border border-dashed rounded-2xl bg-surface/20">
             No job listings found matching the specified filter criteria.
           </div>
         ) : (
           <div className="grid gap-4">
-            {jobs.map((job) => (
-              <article key={job._id} className="job-card p-5 relative overflow-hidden">
+            {(Array.isArray(jobs) ? jobs : []).map((job) => (
+              <article key={job._id || job.id} className="job-card p-5 relative overflow-hidden">
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                   {/* Left: Job Info */}
                   <div className="flex gap-4 items-start flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-surface-2 border border-border text-primary flex items-center justify-center font-bold text-sm uppercase">
-                      {job.company.charAt(0)}
+                      {job.company ? job.company.charAt(0) : 'J'}
                     </div>
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -619,7 +590,7 @@ export function AdminDashboardPage({ currentTab }) {
                         <span className="flex items-center gap-1 capitalize"><Clock size={14} />{job.experience}</span>
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-2">
-                        {job.tags.map((tag) => (
+                        {(job.tags || []).map((tag) => (
                           <span key={tag} className="text-xs bg-surface-2 border border-border px-2 py-0.5 rounded-full text-textmuted">
                             {tag}
                           </span>

@@ -5,6 +5,7 @@ const { jobs, companies, sourceHealth } = require('./data');
 const Job = require('./models/Job');
 const Company = require('./models/Company');
 const User = require('./models/User');
+const SourceHealth = require('./models/SourceHealth');
 
 const seedDB = async () => {
   try {
@@ -14,6 +15,7 @@ const seedDB = async () => {
     // Clear existing collections
     await Job.deleteMany({});
     await Company.deleteMany({});
+    await SourceHealth.deleteMany({});
 
     // Seed demo user (used on the login page) — idempotent (upsert by email)
     const demoPassword = await bcrypt.hash('password123', 12);
@@ -64,10 +66,14 @@ const seedDB = async () => {
 
     await Job.insertMany(jobsWithRecent);
     await Company.insertMany(companiesToInsert);
+    if (sourceHealth && sourceHealth.length > 0) {
+      await SourceHealth.insertMany(sourceHealth);
+    }
 
     console.log('Database seeded successfully!');
     console.log(`  ✔ ${jobsWithRecent.length} jobs`);
     console.log(`  ✔ ${companiesToInsert.length} companies`);
+    console.log(`  ✔ ${(sourceHealth || []).length} source health records`);
     process.exit(0);
   } catch (error) {
     console.error('Error seeding database:', error);
